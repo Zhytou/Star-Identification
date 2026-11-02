@@ -15,7 +15,7 @@ DEBUG = True
 
 
 # 仿真实验结果作图
-if True:
+if False:
     res = {
         # grid 0.5_6_100 T=3.6
         # 'grid': {
@@ -119,60 +119,51 @@ if True:
 
 
 # 模型内存和计算消耗统计
-if False:
-    gcata = pd.read_csv('./catalogue/sao6.0_d0.03_12_15.csv')
+if True:
+    gcata = pd.read_csv('./cata/sao6.0_d0.03_12_15.csv')
     num_class = len(gcata)
     
     from torchsummary import summary
     from thop import profile
     from torchstat import stat
-
-    # proposed
-    model = create_model(
-        'rac_nn',
-        'cnn3',
-        [0.5, 6, [15, 35, 55], 18, 3, 0],
-        num_class
-    )
-    input = torch.randn(1, 213)
-
     from test import eval_time
-    print(eval_time(model, input))
-    flops, params = profile(model, inputs=(input, ))
-    print(
-        flops, params,
-        round(flops / (1024 * 1024), 2),
-        round(params / (1024 * 1024) * 4, 2)
-    )
 
-    # model = create_model(
-    #     'rac_nn',
-    #     'cnn4',
-    #     [0.5, 6, [15, 35, 55], 18, 3, 0],
-    #     num_class
-    # )
-    # input = torch.randn(1, 213)
-    # flops, params = profile(model, inputs=(input, ))
-    # print(
-    #     flops, params,
-    #     round(flops / (1024 * 1024), 2),
-    #     round(params / (1024 * 1024) * 4, 2)
-    # )
+    device = torch.device('cuda')
+    # device = torch.device('cpu')
     
     # Rijlaarsdam
     model = create_model(
         'lpt_nn',
         'fnn',
-        [0.5, 6, 55, 0],
+        [0.5, 6, 300, 0],
         num_class
     )
-    input = torch.randn(1, 55)
-    print(eval_time(model, input))
+    input = torch.randn(1, 300)
+    # print(eval_time(model, input, device=device))
+
+    # model, input = model.cpu(), input.cpu()
+    # flops, params = profile(model, inputs=(input, ))
+    # print(
+    #     flops, params,
+    #     round(flops / 1e6, 2),
+    #     round(params * 4 / (1024 * 1024) , 2)
+    # )
+
+    # Proposed
+    model = create_model(
+        'rac_nn',
+        'cnn2',
+        [0.5, 7.7, [35, 75, 115], 20, 3, 0],
+        2503
+    )
+    input = torch.randn(1, 285).to(device)
+    print(eval_time(model, input, device=device))
+
     flops, params = profile(model, inputs=(input, ))
     print(
         flops, params,
-        round(flops / (1024 * 1024), 2),
-        round(params / (1024 * 1024) * 4, 2)
+        round(flops / 1e6, 2),
+        round(params * 4 / (1024 * 1024) , 2)
     )
 
     from model import MIFNet, RPNet, GridVgg
@@ -185,27 +176,27 @@ if False:
     #     round(params / (1024 * 1024) * 4, 2)
     # )
 
-    model = RPNet()
-    input = torch.randn(1, 400)
-    print(eval_time(model, input))
+    # model = RPNet()
+    # input = torch.randn(1, 400)
+    # print(eval_time(model, input))
 
-    flops, params = profile(model, inputs=(input, ))
-    print(
-        flops, params,
-        round(flops / (1024 * 1024), 2),
-        round(params / (1024 * 1024) * 4, 2)
-    )
+    # flops, params = profile(model, inputs=(input, ))
+    # print(
+    #     flops, params,
+    #     round(flops / (1024 * 1024), 2),
+    #     round(params / (1024 * 1024) * 4, 2)
+    # )
 
-    model = GridVgg()
-    input = torch.randn(1, 1, 224, 224)
-    print(eval_time(model, input))
+    # model = GridVgg()
+    # input = torch.randn(1, 1, 224, 224)
+    # print(eval_time(model, input))
 
-    flops, params = profile(model, inputs=(input, ))
-    print(
-        flops, params,
-        round(flops / (1024 * 1024), 2),
-        round(params / (1024 * 1024) * 4, 2)
-    )
+    # flops, params = profile(model, inputs=(input, ))
+    # print(
+    #     flops, params,
+    #     round(flops / (1024 * 1024), 2),
+    #     round(params / (1024 * 1024) * 4, 2)
+    # )
 
 
 # 验证降噪\二值化\连通域等算法和matlab实现一致性
@@ -324,7 +315,7 @@ if False:
 
 
 # 多张实拍星图验证算法有效性
-if False:
+if True:
     # 清华测试图像大小以及拍摄焦距
     h, w, f = 1040, 1288, 18500/4.8
     # 和matlab结果比较时，坐标误差阈值
@@ -346,7 +337,7 @@ if False:
             0.5,            # Rb
             7.7,            # Rp
             [35, 75, 115],  # arr_ring
-            18,             # num_sector
+            20,             # num_sector
             3,              # num_neighbor
             0,              # use_prob
         ],
@@ -360,16 +351,16 @@ if False:
 
     data, dfs, img_paths = [], [], []
     test_dir = 'realshot/tsinghua'
-    test_num = 100
-    test_prefixs = ['0P0', ]
-    # target_img_paths = ['realshot/tsinghua/0P0/00000008_000000000198857B.bmp', 'realshot/tsinghua/1P0/00005088_0000000001B4D132.bmp', 'realshot/tsinghua/1P0/00005188_0000000001B51271.bmp', 'realshot/tsinghua/2P0/00003067_0000000001A9C63A.bmp', 'realshot/tsinghua/3P0/00001051_00000000019D162E.bmp']
-    save_dir = 'res/chapter4/multiple_realshot'
+    test_num = 30
+    test_prefixs = ['2P0', ]
+    target_img_paths = ['realshot/tsinghua/2P0/00003065_0000000001A9C4B4.bmp',]
+    save_dir = os.path.join('res/chapter4/new_multiple_realshot', gen_timestamp())
     for prefix in test_prefixs:
         # 加载每个数据集中的测试数据
         subdata = load_h5data(os.path.join(test_dir, prefix), f'{prefix}_liebe5_pixel5_eps00005.h5')[:test_num]
         subimg_paths = [item['path'] for item in subdata]
         # subimg_paths = [item['path'] for item in subdata if item['path'] in target_img_paths]
-
+    
         # 使用模型进行识别，并保存识别结果
         df_dict = identify_realshot_by_nn(
             subimg_paths, 
@@ -377,19 +368,19 @@ if False:
             meth_params,
             extr_params,
             model_types={
-                'rac_nn': 'lcnn',
+                'rac_nn': 'cnn1',
             },
-            gcata_path='catalogue/sao5.5_d0.03_9_10.csv', # guide star catalogue，
-            eps0=3e-4, # threshold for verify
+            gcata_path='cata/sao5.3_d0.03_12_15.csv', # guide star catalogue，
+            eps0=3e-2, # threshold for verify
             eps1=3e-4, # threshold for postprocess triangle match
             eps2=1e-3, # threshold for postprocess unidentified star angular match
-            # output_dir=os.path.join(save_dir, prefix),
+            output_dir=os.path.join(save_dir, prefix),
         )
         dfs.append(df_dict['rac_nn'])
         data.extend(subdata)
         img_paths.extend(subimg_paths)
 
-    df = pd.concat(dfs, ignore_index=True, copy=False)
+    df = pd.concat(dfs, ignore_index=True)
     # 每张测试图片正确识别恒星数量
     res = {}
     # 错误识别图片列表
@@ -422,8 +413,8 @@ if False:
         res[img_path] = cnt
         if cnt < 3:
             failed_img_paths.append(img_path)
-        
-        if DEBUG and cnt < 3: 
+
+        if DEBUG and cnt >= 3: 
             print(
                 'Image:', os.path.basename(img_path),
                 '\nNumber of stars:', len(flags),
@@ -438,12 +429,16 @@ if False:
             )
 
     # 删除错误识别图像
-    for img_path in failed_img_paths:
-        prefix = os.path.basename(os.path.dirname(img_path))
-        img_id = os.path.splitext(os.path.basename(img_path))[0]+'.png'
-        dir = os.path.join(save_dir, prefix, 'identify')
-        if img_id in os.listdir(dir):
-            os.remove(os.path.join(dir, img_id))
+    # for img_path in failed_img_paths:
+    #     prefix = os.path.basename(os.path.dirname(img_path))
+    #     img_id = os.path.splitext(os.path.basename(img_path))[0]+'.png'
+    #     txt_id = os.path.splitext(os.path.basename(img_path))[0]+'.txt'
+    #     for subdir in ['detect', 'identify', 'simulate']:
+    #         dir = os.path.join(save_dir, prefix, subdir)
+    #         if img_id in os.listdir(dir):
+    #             os.remove(os.path.join(dir, img_id))
+    #         if txt_id in os.listdir(dir):
+    #             os.remove(os.path.join(dir, txt_id))
 
     # 平均正确识别恒星数量
     avg_sistar_cnt = sum(map(lambda x: res[x], res)) / len(data)

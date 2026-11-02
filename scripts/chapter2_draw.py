@@ -9,11 +9,11 @@ from utils import cal_angdist, plot_gray_3d, label_star_image
 
 
 # 灰度分布模型
-if False:
-    mag = 3
+if True:
+    mag = 5
     psf = 0.7
     img = draw_star(np.zeros((7, 7), dtype=np.uint8), (3.5, 3.5), mag, sigma=psf)
-    plot_gray_3d(img, 'bar3d')
+    plot_gray_3d(img, 'bar3d', output_path=f'res/chapter2/bar/mag{mag}.png')
 
 
 ra, de, roll = radians(249.2104), radians(-12.0386), radians(-13.3845)
@@ -93,8 +93,34 @@ def extract_rect(img, top_left: tuple[int, int], bot_right: tuple[int, int], lin
     return img, crop_img
 
 
-# 成像噪声/杂散光干扰
-if True:
+# 真实星图
+if False:
+    data_dir = 'realshot/lukaili/'
+    save_dir = 'res/chapter2/real/'
+
+    d = 96
+    r = d//2
+
+    for img_name in os.listdir(data_dir):
+        name, ext = os.path.splitext(img_name)
+        
+        img = cv2.imread(os.path.join(data_dir, img_name), cv2.IMREAD_GRAYSCALE)
+        img = img[0:-d, :]
+        # img = cv2.resize(img, (1024, 1024))
+
+        if name == 'stary':
+            row, col = 880, 250
+        else:
+            row, col = 310, 550
+
+        top_left, bot_right = (col-r, row-r),(col+r+1, row+r+1)
+        img, crop_img = extract_rect(img, top_left, bot_right)
+        cv2.imwrite(os.path.join(save_dir, f'{name}_rect{ext}'), img)
+        cv2.imwrite(os.path.join(save_dir, f'{name}_scale{ext}'), crop_img)
+
+
+# 仿真效果 成像噪声/杂散光干扰
+if False:
     img0, stars = create_star_image(
         ra, de, roll, 
         h=h, w=w, 

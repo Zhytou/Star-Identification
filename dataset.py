@@ -5,7 +5,7 @@ import pandas as pd
 import numpy as np
 import torchvision.transforms as transforms
 from torch.utils.data import Dataset
-
+import matplotlib.pyplot as plt
 
 class StarImageDataset(Dataset):
     '''Star image dataset'''
@@ -106,7 +106,7 @@ class RACDataset(Dataset):
         if torch.is_tensor(idx):
             idx = idx.tolist()
         
-        return self.feats[idx], self.labels[idx]
+        return self.feats[idx].copy(), self.labels[idx]
 
 
 def create_dataset(method: str, df: pd.DataFrame, params: list):
@@ -123,3 +123,26 @@ def create_dataset(method: str, df: pd.DataFrame, params: list):
     }
     dataset_class = method_mapping.get(method)
     return dataset_class(df, params)
+
+
+def describe_dataset(ds: RACDataset | LPTDataset, show: bool=True):
+    '''
+        Describe the dataset
+    '''
+    ulabels, counts = np.unique(ds.labels, return_counts=True)
+
+    if show:
+        plt.figure(figsize=(14, 5))
+        plt.plot(ulabels, counts, linewidth=0.8, marker='.', markersize=1)
+        plt.xlabel('Star ID')
+        plt.ylabel('Frequency')
+        plt.title('Frequency Distribution Across Star IDs')
+        plt.grid(True, alpha=0.3)
+        plt.tight_layout()
+        plt.show()
+
+    return {
+        'min': (ulabels[np.argmin(counts)], counts[np.argmin(counts)]),
+        'max': (ulabels[np.argmax(counts)], counts[np.argmax(counts)]),
+        'mean': np.mean(counts)
+    }

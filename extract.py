@@ -54,7 +54,6 @@ def cal_center_of_gravity(img: np.ndarray, rows: np.ndarray, cols: np.ndarray, c
     elif cen_meth == 'MCoG':
         xgs, ygs = np.sum(x * (g - T)), np.sum(y * (g - T))
         gs = np.sum(g - T)
-        print(xgs, ygs, gs)
     elif cen_meth == 'WCoG':
         d2 = (x - x0)**2 + (y - y0)**2
         wt = A*np.exp(-d2 / (2 * sigma**2))
@@ -86,5 +85,11 @@ def get_star_centroids(img: np.ndarray, den_meth: str, seg_meth: list['str'], ce
     centroids = centroids[np.argsort(centroids[:, 2])][::-1]
     if not gray:
         centroids = centroids[:, :2]
+
+    # exclude out of range
+    centroids = centroids[
+        (centroids[:, 0] >= 0) & (centroids[:, 0] < img.shape[0]) & \
+        (centroids[:, 1] >= 0) & (centroids[:, 1] < img.shape[1])
+    ]
 
     return centroids

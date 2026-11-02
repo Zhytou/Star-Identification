@@ -395,8 +395,8 @@ def denoise_with_swf(img: np.ndarray, size: int=5, sigma: float=1):
     measure[np.isinf(measure)] = eps
     mask_target = (measure > np.mean(measure) + 3 * np.std(measure)) & (~mask_outlier) 
     
-    cv2.imwrite('m_outlier.png', mask_outlier * 255)
-    cv2.imwrite('m_target.png', mask_target * 255)
+    # cv2.imwrite('m_outlier.png', mask_outlier * 255)
+    # cv2.imwrite('m_target.png', mask_target * 255)
 
     ## 3. Output
     denoised_img = img.copy()
@@ -420,7 +420,7 @@ def denoise_with_cwm(img: np.ndarray, size: int=3):
     return denoised_img
 
 
-def denoise_with_cnb(img: np.ndarray, patch_size: int, wind_size: int=11, sigma: int=10, sigma_g: int=20, sigma_s: int=20, sigma_i: int=20, sigma_j: int=20, road_kth: int=5):
+def denoise_with_cnb(img: np.ndarray, patch_size: int, swind_size: int=11, fwind_size: int=5, sigma: int=10, sigma_g: int=20, sigma_s: int=20, sigma_i: int=20, sigma_j: int=20, road_kth: int=5, alpha: float=1):
     '''
         Denoise with combined nlm and blf.
     '''
@@ -456,68 +456,71 @@ def denoise_with_cnb(img: np.ndarray, patch_size: int, wind_size: int=11, sigma:
         wt = np.exp(-sims / sigma**2)                                           # nlm weights (n, k, k)
         wt[:, kk, kk] = eps      
         wt[:, kk, kk] = np.max(wt, axis=(-1, -2))                               # central nlm weight
-        wt = wt / np.maximum(np.sum(wt, axis=(-1, -2), keepdims=True), eps)     # normalize the weights
 
-        return wt
+        return  wt / np.maximum(np.sum(wt, axis=(-1, -2), keepdims=True), eps)
     
-    def compute_blf_weights(winds: np.ndarray, tmean_map: np.ndarray, devi_map: np.ndarray):
+    def compute_blf_weights(winds: np.ndarray, tmean_map: np.ndarray):
         '''
             Compute bilateral filter weights.
         '''
+        ad = np.abs(winds[..., ll, ll, None, None] - winds)                     # absolute differences
+        exad = np.exp(-ad ** 2 / (2 * sigma_i ** 2))                            # exponential absolute differences
+        road = np.partition(ad.reshape(h, w, -1), kth=road_kth, axis=-1)        # rank-ordered absolute differences
+        mrad = np.mean(road[..., :road_kth], axis=-1)                           # mean of trimmed rank-ordered absolute differences
+        tmad = np.abs(tmean_map - img)                                          # trimmed mean absolute differences
+        grouped_mrad = np.lib.stride_tricks.sliding_window_view(                # grouped mean of trimmed rank-ordered absolute differences
+            np.pad(mrad, ((ll, ll), (ll, ll))), 
+            (l, l)
+        )
+        grouped_tmad = np.lib.stride_tricks.sliding_window_view(                # grouped mean of trimmed rank-ordered absolute differences
+            np.pad(tmad, ((ll, ll), (ll, ll))), 
+            (l, l)
+        )
 
-        ad = np.abs(winds[..., kk, kk, None, None] - winds)                     # absolute differences
-        ead = np.exp(-ad ** 2 / (2 * sigma_i ** 2))                             # exponential absolute differences
-        road = np.partition(ad.reshape(h, w, -1), kth=road_kth, axis=-1)        # rank ordered absolute differences
-        stroad = np.sum(road[..., :road_kth], axis=-1)                          # sum of trimmed rank ordered absolute differences
-        grouped_stroad = np.lib.stride_tricks.sliding_window_view(              # grouped stroad
-            np.pad(stroad, ((kk, kk), (kk, kk))), 
-            (k, k)
+        swt = gen_gaussian_kernel(sigma_s, size=l)                                  # spatial weights (l, l)
+        gwt = np.exp(- (winds - img[..., None, None]) ** 2.0 / (2 * sigma_g ** 2))  # gray weights (h, w, l, l)
+        iwt = np.lib.stride_tricks.sliding_window_view(                             # impulse weights (h, w, l, l)
+            np.pad(
+                # np.exp(-mtad ** 2.0 / (2 * sigma_i ** 2)),                        # impulse weights based on sum of trimmed rank-ordered absolute differences
+                # np.minimum((np.sum(exad, axis=(-1, -2)) - 1) / road_kth, 1),      # impulse weights based on sum of exponential absolute differences
+                np.exp(- (alpha * tmad + (1 - alpha) * mrad) ** 2 / (2 * sigma_i ** 2)),
+                ((ll, ll), (ll, ll))
+            ), 
+            (l, l)
         )
-        grouped_tmean_map = np.lib.stride_tricks.sliding_window_view(
-            np.pad(tmean_map, ((kk, kk), (kk, kk))), 
-            (k, k)
-        )
-        grouped_devi_map = np.lib.stride_tricks.sliding_window_view(
-            np.pad(devi_map, ((kk, kk), (kk, kk))), 
-            (k, k)
-        )
-        diff = grouped_tmean_map - tmean_map[..., None, None] #+ grouped_devi_map - devi_map[..., None, None]
 
-        gwt = np.exp(-diff ** 2.0 / (2 * sigma_g ** 2))                         # gray weights (h, w, d, d)
-        iwt = np.exp(-stroad ** 2.0 / (2 * sigma_i ** 2))                       # impulse weights based on ead or exponential stroad (h, w)
-        # iwt = np.minimum((np.sum(ead, axis=(-1, -2)) - 1) / k, 1)
-        iwt = np.lib.stride_tricks.sliding_window_view(                         # impulse weights (h, w) -> (h, w, d, d)
-            np.pad(iwt, ((kk, kk), (kk, kk))), 
-            (k, k)
-        )
-        
-        jcoef = 1 - np.exp(-(stroad[..., None, None] + grouped_stroad) ** 2 / (8 * sigma_j ** 2)) # joint modulation coefficient between gray weights and impulse weights
-        wt = gwt ** (1 - jcoef) * iwt ** jcoef                                  # weights (h, w, d, d)
-        wt = wt / np.maximum(np.sum(wt, axis=(-1, -2), keepdims=True), eps)     # normalize the weights
+        j = alpha * (tmad[..., None, None] + grouped_tmad) + (1 - alpha) * (mrad[..., None, None] + grouped_mrad)
+        jcoef = 1 - np.exp(- j ** 2 / (8 * sigma_j ** 2))                           # joint modulation coefficient between gray weights and impulse weights
+        wt = np.matmul(gwt ** (1 - jcoef) * iwt ** jcoef, swt)                      # weights (h, w, l, l)
 
-        return wt
+        return wt / np.maximum(np.sum(wt, axis=(-1, -2), keepdims=True), eps)
 
     ## 0. Prepare data
     h, w = img.shape
     d = patch_size                              # the diameter of image patch
-    k = wind_size                               # the diameter of search window
+    k = swind_size                              # the diameter of search window(NLM)
+    l = fwind_size                              # the diameter of filter window(BLF)
     r = d // 2                                  # the radius of image patch, namely half of d
     kk = k // 2                                 # the radius of search window, namely half of k
-    
+    ll = l // 2                                 # the radius of filter window, namely half of k
+
     denoised_img = np.copy(img)                                                     # denoised image
     patches = np.lib.stride_tricks.sliding_window_view(
         np.pad(img.astype(float), ((r, r), (r, r))), 
         (d, d)
     )                                                                               # image patches (h, w, d, d)
-    winds = np.lib.stride_tricks.sliding_window_view(
+    swinds = np.lib.stride_tricks.sliding_window_view(
         np.pad(img.astype(float), ((kk, kk), (kk, kk))), 
         (k, k)
-    )                                                                               # search windows (h, w, d, d)
+    )                                                                               # search windows (h, w, k, k)
+    fwinds = np.lib.stride_tricks.sliding_window_view(
+        np.pad(img.astype(float), ((ll, ll), (ll, ll))), 
+        (l, l)
+    )                                                                               # filter windows (h, w, l, l)
     flatten_patches = np.reshape(patches, (h, w, -1))
     sorted_patches = np.sort(flatten_patches, axis=-1)
 
     ## 1. Construct local contrast measure
-    max_map, min_map = ndi.maximum_filter(img, size=d), ndi.minimum_filter(img, size=d) # max and min map of image patches
     mean_map, mean2_map = ndi.uniform_filter(img, size=d), ndi.uniform_filter(img**2.0, size=d) # mean and mean sqaure map of image patches
     devi_map = np.sqrt(np.maximum(mean2_map - mean_map**2.0, eps))                  # standard deviation map of image patches
     tmean_map = np.mean(sorted_patches[..., 2:-2], axis=-1)                         # trimmed mean map of image patches
@@ -529,31 +532,20 @@ def denoise_with_cnb(img: np.ndarray, patch_size: int, wind_size: int=11, sigma:
     measure[np.isinf(measure)] = eps
     
     ## 2. Segment image
-    outlier_mask = ((img == max_map) | (img == min_map)) & (np.abs(img - mean_map) > 3 * devi_map) # outlier mask / peper noise
-    target_mask = (measure > np.mean(measure) + 3 * np.std(measure)) & (~outlier_mask)             # target mask / star pixels
-    target_mask = morph_filter(target_mask, size=wind_size, method='Dilate', selem='Rect')
-    cv2.imwrite('m_outlier.png', outlier_mask * 255)
+    target_mask = (measure > np.mean(measure) + 3 * np.std(measure))                # target mask / star pixels
+    target_mask = morph_filter(target_mask, size=swind_size, method='Dilate', selem='Rect')
     cv2.imwrite('m_target.png', target_mask * 255)
 
-    ## 3. Replace outliers with median values
-    grouped_outlier_mask = np.lib.stride_tricks.sliding_window_view(
-        np.pad(outlier_mask, ((r, r), (r, r))),
-        (d, d)
-    )
-    denoised_img[outlier_mask] = np.nanmedian(
-        np.where(grouped_outlier_mask, np.nan, patches),  
-        axis=(-1, -2)
-    )[outlier_mask]
+    ## 3. Process star pixels with modified NLM or default NLM
+    denoised_img[target_mask] = denoise_with_nlm(img, patch_size, swind_size, sigma)[target_mask] # default NLM
 
-    ## 4. Process star pixels with NLM
     # similar_mask = preselect_similar(tmean_map, devi_map)                           # similar patch mask (h, w, k, k)
     # weights = compute_nlm_weights(patches.reshape(h, w, -1), target_mask, similar_mask) # nlm weights (n, k, k)
     # denoised_img[target_mask] = np.sum(winds[target_mask] * weights, axis=(-1, -2))
-    denoised_img[target_mask] = denoise_with_nlm(img, patch_size, wind_size, sigma)[target_mask]
 
-    ## 5. Process all the pixels with MBLF
-    weights = compute_blf_weights(winds, tmean_map, devi_map)
-    denoised_img[~target_mask] = np.sum(winds * weights, axis=(-1, -2))[~target_mask]
+    ## 4. Process all the pixels with modified BLF
+    weights = compute_blf_weights(fwinds, tmean_map)
+    denoised_img[~target_mask] = np.sum(fwinds * weights, axis=(-1, -2))[~target_mask]
 
     return denoised_img
 
@@ -570,7 +562,7 @@ def denoise_image(img: np.ndarray, method: str):
         img = img / img.max()
 
     if method == 'CNB': # combined nlm and blf
-        denoised_img = denoise_with_cnb(img, 5, 7, sigma=0.1, sigma_g=0.005, sigma_s=3, sigma_i=0.1, sigma_j=0.5, road_kth=6)
+        denoised_img = denoise_with_cnb(img, 5, 9, 7, sigma=0.1, sigma_g=0.04, sigma_s=3, sigma_i=0.01, sigma_j=0.05, road_kth=4, alpha=0)
     elif method == 'CWM':
         denoised_img = denoise_with_cwm(img, size=3)
     elif method == 'CMG':

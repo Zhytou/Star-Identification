@@ -5,6 +5,8 @@ from math import gcd
 from functools import reduce
 import numpy as np
 import pandas as pd
+import matplotlib
+matplotlib.use('TkAgg') 
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 from matplotlib.lines import Line2D
@@ -398,7 +400,7 @@ def con_orthogonal_basis(a: np.ndarray, b: np.ndarray):
     return m
     
 
-def traid(v: np.ndarray, w: np.ndarray, i: int=0, j: int=1):
+def traid(v: np.ndarray, w: np.ndarray):
     '''
         Get the three-dimensional attitude matrix of the star sensor using Triad algorithm. Each column in v is a unit vector representing the direction of a star as measured by the star sensor, while column vector in w is expressed in celestial coordinate system. 
     Args:
@@ -409,18 +411,25 @@ def traid(v: np.ndarray, w: np.ndarray, i: int=0, j: int=1):
     '''
     assert v.shape[0] == 3 and w.shape[0] == 3 and v.shape[1] == w.shape[1]
     assert not np.any(np.isnan(v)) and not np.any(np.isnan(w))
-    assert not are_collinear(v[:, i], v[:, j]) and not are_collinear(w[:, i], w[:, j]) 
 
+    n = v.shape[1]
+    best_pair, best_dot = None, 1.0
+    for i in range(n):
+        for j in range(i + 1, n):
+            dot = min(
+                np.dot(v[:, i], v[:, j]) / (np.linalg.norm(v[:, i]) * np.linalg.norm(v[:, j])),
+                np.dot(w[:, i], w[:, j]) / (np.linalg.norm(w[:, i]) * np.linalg.norm(w[:, j])),
+            )
+            if best_dot > dot:
+                best_pair, best_dot = (i, j), dot
+
+    i, j = best_pair
+    if are_collinear(v[:, i], v[:, j]) or are_collinear(w[:, i], w[:, j]):
+        return None
     vm = con_orthogonal_basis(v[:, i], v[:, j])
     wm = con_orthogonal_basis(w[:, i], w[:, j])
     r = vm @ np.linalg.inv(wm) 
-
-    # ? why assertion always fail
-    # for i, j in result:
-    #     vm = con_orthogonal_basis(v[:, i], v[:, j])
-    #     wm = con_orthogonal_basis(w[:, i], w[:, j])
-    #     assert np.allclose(vm, r @ wm, atol=1e-1), f'{i}, {j}, {vm}, {r @ wm}'
-
+    
     return r
 
 

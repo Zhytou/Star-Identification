@@ -522,6 +522,13 @@ if __name__ == '__main__':
         '\nDe(rad):', round(de, 3),
         '\nRoll(rad): ', round(roll, 3),
     )
+
+    ra, de, roll = 0.03, 0.68, -1.47
+    # ra, de, roll = 0.09, 0.68, -1.51
+    h, w = 1040, 1288
+    fovy, fovx = 15.36777053565561, 18.97205141393946,
+    limit_mag = 5.5
+
     img, stars = create_star_image(ra, de, roll, h=h, w=w, limit_mag=limit_mag, fovx=fovx, fovy=fovy, rot_meth=1)
 
     # ids = np.array([38787, 39053, 39336, 24412, 39404, 38980, 38597, 38890, 38872, 24531, 24314, 38849, 38768])

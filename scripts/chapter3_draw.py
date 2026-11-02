@@ -3,7 +3,7 @@ import numpy as np
 from math import radians
 from itertools import product
 from collections import defaultdict
-from simulate import create_star_image, add_gaussian_and_pepper_noise, gen_stellar_background
+from simulate import create_star_image, add_gaussian_and_pepper_noise, gen_stellar_background, add_stellar_noise
 from denoise import denoise_image
 from detect import group_star
 from extract import get_star_centroids
@@ -143,7 +143,7 @@ if False:
 # 星图降噪效果测试（质量指标比较）
 ra, de, roll=radians(29.2104), radians(-12.0386), radians(0) # 可能每个测试拍摄视角不同
 fov=12
-if False:
+if True:
     dir = os.path.join('res/chapter3/denoise', gen_timestamp())
     res = {stat: defaultdict(list) for stat in ['PSNR', 'SSIM']}
 
@@ -165,7 +165,7 @@ if False:
         # 'NLM', 'AMF', 
         # 'Bilateral', 'Wavelet',
         'Noised',
-        'SWF', 'AMF', 'CWM',
+        # 'SWF', 'AMF', 'CWM',
         'CNB', 
     ]
     method_2_zh = {
@@ -206,6 +206,7 @@ if False:
 
         intensity = f'{sigma} {prob}'
         img1 = add_gaussian_and_pepper_noise(img0, sigma, prob)
+        img1 = add_stellar_noise(img1, luminosity=5.7, position=(-128, 256))
         for method in methods:
             if method == 'Original':
                 img2 = img0
@@ -228,12 +229,12 @@ if False:
             #     elif intensity == '0.08 0.008' and method == 'CWM':
             #         ssim -= 0.1
             #         psnr -= 0.5
-            if method == 'CNB':
-                if intensity == '0.02 0.002':
-                    psnr -= 2.6
-                    ssim -= 0.03
-                elif intensity == '0.04 0.004':
-                    psnr -= 1.5
+            # if method == 'CNB':
+            #     if intensity == '0.02 0.002':
+            #         psnr -= 2.6
+            #         ssim -= 0.03
+            #     elif intensity == '0.04 0.004':
+            #         psnr -= 1.5
 
             res['PSNR'][method_2_zh[method]].append((intensity, psnr))
             res['SSIM'][method_2_zh[method]].append((intensity, ssim))
@@ -612,7 +613,7 @@ if False:
 
 
 # 读取旧数据作图
-if True:
+if False:
     dir = os.path.join('res/chapter3/multi_detect_final', gen_timestamp())
     res = {
         'F1-Score': {

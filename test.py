@@ -607,15 +607,32 @@ def eval_memo(model: nn.Module, param_type: type=torch.float16):
     return cnt, mem
 
 
-def eval_time(model: nn.Module, input: torch.Tensor, times: int=100):
+def eval_time(model: nn.Module, input: torch.Tensor, times: int=1000, device=torch.device('cuda' if torch.cuda.is_available() else 'cpu')):
     '''
         Evaluet model excution time(ms).
     '''
+
+    ## 0.
+    model = model.to(device)
+    input = input.to(device)
     model.eval()
+
+    ## 1.
+    with torch.no_grad():
+        for _ in range(times//10):
+            _ = model(input)
+
+    ## 2.
+    if device.type == 'cuda':
+        torch.cuda.synchronize()
     start_time = time.perf_counter()
-    for _ in range(times):
-        _ = model(input)
+    with torch.no_grad():
+        for _ in range(times):
+            _ = model(input)
+    if device.type == 'cuda':
+        torch.cuda.synchronize()
     end_time = time.perf_counter()
+
     elapsed = (end_time - start_time) / times * 1000
     
     return round(elapsed, 6)
@@ -775,7 +792,7 @@ def do_test(meth_params: dict, simu_params: dict, model_types: dict, test_params
 
 
 if __name__ == '__main__':
-    if True:
+    if False:
         res = do_test(
             {
                 'lpt_nn': [0.5, 6, 55, 0],
@@ -807,6 +824,36 @@ if __name__ == '__main__':
             },
             './catalogue/sao6.0_d0.03_12_15.csv',
         )
+
+    if True:
+        res = do_test(
+            {
+                'rac_nn': [0.5, 7.7, [35, 75, 115], 20, 3, 0],
+            },
+            {
+                'h': 1040,
+                'w': 1288,
+                'fovy': 15.36777053565561,
+                'fovx': 18.97205141393946,
+                'limit_mag': 6,
+                'sigma_pos': 0,
+                'sigma_mag': 0.3,
+                'num_fs': 0,
+                'num_ms': 0,
+                'rot': 1
+            },
+            {
+                'rac_nn': 'cnn1',
+            },
+            {
+                'pos': [0, 0.5, 1, 1.5, 2],
+                # 'mag': [0, 0.1, 0.2, 0.3, 0.4],
+                # 'fs': [0, 1, 2, 3, 4],
+                # 'ms': [0, 1, 2, 3, 4]
+            },
+            './cata/sao6.0_d0.03_12_15.csv',
+        )
+
 
     print(res)
     # draw_results(res)

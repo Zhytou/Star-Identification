@@ -1,0 +1,8 @@
+__pycache__/
+.vscode/
+res/
+realshot/
+database/
+dataset/
+test/
+model/

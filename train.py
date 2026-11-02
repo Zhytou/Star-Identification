@@ -4,10 +4,10 @@ import pandas as pd
 import torch
 import torch.nn as nn, torch.optim as optim
 import torch.nn.functional as F
-from torch.utils.data import DataLoader
+from torch.utils.data import DataLoader, random_split
 
 from generate import setup
-from dataset import create_dataset
+from dataset import create_dataset, describe_dataset
 from model import create_model
 
 
@@ -46,7 +46,7 @@ def check_accuracy(model: nn.Module, loader: DataLoader, device=torch.device('cp
     return acc
 
 
-def train(model: nn.Module, optimizer: optim.Optimizer, num_epochs: int, loader: DataLoader, device=torch.device('cpu')):
+def train(model: nn.Module, optimizer: optim.Optimizer, num_epochs: int, train_loader: DataLoader, val_loader: DataLoader, device=torch.device('cpu')):
     '''
         Train the model.
     '''
@@ -62,7 +62,7 @@ def train(model: nn.Module, optimizer: optim.Optimizer, num_epochs: int, loader:
         # epoch loss
         epoch_loss = 0.0
         
-        for feats, labels in loader:
+        for feats, labels in train_loader:
             # move the features and labels to the device
             feats, labels= feats.to(device), labels.to(device)
             
@@ -85,11 +85,11 @@ def train(model: nn.Module, optimizer: optim.Optimizer, num_epochs: int, loader:
             epoch_loss += loss.item()
 
         # calculate average loss
-        epoch_loss = epoch_loss / len(loader)
+        epoch_loss = epoch_loss / len(train_loader)
 
         # check accuracy on validation set
-        acc = check_accuracy(model, loader, device)
-        print(f'Epoch: {epoch+1}, Loss: {epoch_loss}, Train Accuracy: {acc}%')
+        acc = check_accuracy(model, val_loader, device)
+        print(f'Epoch: {epoch+1}, Train Average Loss: {epoch_loss}, Validate Accuracy: {acc}%')
         
         ls.append(epoch_loss)
         accs.append(acc)
@@ -110,7 +110,7 @@ def do_train(meth_params: dict, simu_params: dict, model_types: dict, gcata_path
         # generation config for each method
         gen_cfg = f'{gcata_name}_'+'_'.join(map(str, meth_params[method]))
 
-        # load train data
+        # load data
         df = pd.read_csv(os.path.join('dataset', sim_cfg, method, gen_cfg, 'labels.csv'))
 
         # print the training setting
@@ -124,7 +124,6 @@ def do_train(meth_params: dict, simu_params: dict, model_types: dict, gcata_path
             '\n------------------------------',
             '\nTRAIN INFO',
             '\nModel type:', model_types[method],
-            '\nDataset size:', len(df),
             '\nNumber of class', num_class,
             '\nBatch size:', batch_size, 
             '\nNum epochs:', num_epochs, 
@@ -132,15 +131,21 @@ def do_train(meth_params: dict, simu_params: dict, model_types: dict, gcata_path
             '\nUsing device:', device,
             '\n------------------------------',
         )
-
+    
         # define model
         model = create_model(method, model_types[method], meth_params[method], num_class)
 
         # define dataset
-        dataset = create_dataset(method, df, meth_params[method])
+        dataset = create_dataset(method, df, meth_params[method])    
+        train_dataset, val_dataset, test_dataset = random_split(dataset, [0.8, 0.1, 0.1])
+        
+        # describe the dataset
+        print(describe_dataset(dataset))
+
+        return
 
         # define data loaders
-        loader = DataLoader(dataset, batch_size, shuffle=True)
+        train_loader, val_loader, test_loader = DataLoader(train_dataset, batch_size, shuffle=True), DataLoader(val_dataset, batch_size, shuffle=False), DataLoader(test_dataset, batch_size, shuffle=False)
 
         # check model directory exsitence
         model_dir = os.path.join('model', sim_cfg, method, gen_cfg, model_types[method])
@@ -154,8 +159,12 @@ def do_train(meth_params: dict, simu_params: dict, model_types: dict, gcata_path
             
         # do training
         optimizer = optim.SGD(model.parameters(), lr=learning_rate, momentum=0.9, weight_decay=0.0001)  
-        ls, accs = train(model, optimizer, num_epochs, loader, device=device)
+        ls, accs = train(model, optimizer, num_epochs, train_loader, val_loader, device=device)
         
+        # do test
+        acc = check_accuracy(model, test_loader)
+        print(f'After Train, Test Accuracy: {acc}%')
+
         # save the best model and training log
         torch.save(model.state_dict(), model_path)
         with open(os.path.join(model_dir, 'train.log'), 'a+') as f:
@@ -163,7 +172,7 @@ def do_train(meth_params: dict, simu_params: dict, model_types: dict, gcata_path
     
 
 if __name__ == '__main__':
-    if True:
+    if False:
         do_train(
             {
                 # 'lpt_nn': [0.5, 6, 55, 0],
@@ -182,63 +191,19 @@ if __name__ == '__main__':
                 'rot': 1
             },
             {
-                'lpt_nn': 'fnn',
+                # 'lpt_nn': 'fnn',
                 'rac_nn': 'cnn4',
             },
-            gcata_path='catalogue/sao6.0_d0.03_12_15.csv',
+            gcata_path='cata/sao6.0_d0.03_12_15.csv',
             num_epochs=20,
             batch_size=512,
             learning_rate=0.01
         )
-
-    if False:
-        do_train(
-            {
-                'rac_nn': [0.1, 4.5, [25, 55, 85], 18, 3, 0],
-            },
-            {
-                'h': 1024,
-                'w': 1280,
-                'fovx': 11.398822251559647,
-                'fovy': 9.129887427521604,
-                'limit_mag': 5.5,
-                'rot': 1
-            },
-            {
-                'rac_nn': 'cnn3'
-            },
-            gcata_path='catalogue/sao5.5_d0.03_9_10.csv',
-            num_epochs=10,
-            batch_size=512,
-            learning_rate=0.00001
-        )
     
-    if False:
+    if True:
         do_train(
             {
-                'rac_nn': [0.1, 5.7, [25, 55, 85], 18, 3, 0],
-            },
-            {
-                'h': 1024,
-                'w': 1280,
-                'fovy': 11.522621164995503,
-                'fovx': 14.37611786938476,
-                'limit_mag': 5.5,
-                'rot': 1
-            },
-            {
-                'rac_nn': 'cnn3'
-            },
-            gcata_path='catalogue/sao5.5_d0.03_9_10.csv',
-            num_epochs=30,
-            batch_size=512,
-            learning_rate=0.01
-        )
-
-    if False:
-        do_train(
-            {
-                'rac_nn': [0.5, 7.7, [35, 75, 115], 18, 3, 0],
+                'rac_nn': [0.5, 7.7, [35, 75, 115], 20, 3, 0],
             },
             {
                 'h': 1040,
@@ -249,10 +214,10 @@ if __name__ == '__main__':
                 'rot': 1
             },
             {
-                'rac_nn': 'lcnn',
+                'rac_nn': 'cnn1',
             },
-            gcata_path='catalogue/sao5.5_d0.03_9_10.csv',
-            num_epochs=30,
-            batch_size=512,
+            gcata_path='cata/sao5.3_d0.03_12_15.csv',
+            num_epochs=10,
+            batch_size=128,
             learning_rate=0.005
         )

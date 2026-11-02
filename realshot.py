@@ -195,13 +195,16 @@ def identify_realshot_by_nn(img_paths: list[str], simu_params: dict, meth_params
                         simu_img, simu_coords, simu_ids, circle=True, axis_on=False, show=False, sort=True, 
                         output_path=os.path.join(output_dir, 'simulate', img_name+'.png')
                     )
+                else:
+                    ra, de, roll = np.nan, np.nan, np.nan
 
                 # save estimation results(coords and ids)
-                np.savetxt(
-                   os.path.join(output_dir, 'identify', img_name+'.txt'),
-                    np.hstack([esti_coords, esti_ids[:, None]]),
-                    fmt="%.2f", delimiter='\t', header="row col id"
-                )
+                with open(os.path.join(output_dir, 'identify', img_name+'.txt'), 'w') as f:
+                    f.write("# ra de roll\n")
+                    f.write(f"{ra:.2f} {de:.2f} {roll:.2f}\n")
+                    f.write("\n")
+                    f.write("# row col id\n")
+                    np.savetxt(f, np.hstack([esti_coords, esti_ids[:, None]]), fmt="%.2f", delimiter='\t')
 
         # update dataframe
         df_dict[method] = df[['img_id', 'star_id', 'row', 'col', 'gray', 'valid', 'verified']]

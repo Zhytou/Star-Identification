@@ -641,7 +641,7 @@ def gen_real_sample(img_paths: list[str], meth_params: dict, extr_params: dict, 
             max_num_samp=-1,
             realshot=True
         )
-        
+
         # merge the patterns
         for method in pats_dict:
             df_dict[method].extend(pats_dict[method])
@@ -673,12 +673,12 @@ if __name__ == '__main__':
                 'num_ms': 0,
                 'rot': 1
             },
-            './catalogue/sao6.0_d0.03_12_15.csv',
+            './cata/sao6.0_d0.03_12_15.csv',
         )
 
     # validate pattern generation
     if False:
-        gcata = pd.read_csv('catalogue/sao6.0_d0.03_12_15.csv', usecols=['Star ID', 'Ra', 'De', 'Magnitude'])
+        gcata = pd.read_csv('cata/sao6.0_d0.03_12_15.csv', usecols=['Star ID', 'Ra', 'De', 'Magnitude'])
 
         fov = 10
         h = w = 1024

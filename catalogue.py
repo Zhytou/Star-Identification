@@ -358,7 +358,7 @@ if __name__ == '__main__':
     fov = 12
     max_limit = 15
     min_limit = 8
-    mag_limit = 6.0
+    mag_limit = 5.3
     agd_limit = 0.03
 
     raw_file = 'raw_cata/sao_j2000.dat'
